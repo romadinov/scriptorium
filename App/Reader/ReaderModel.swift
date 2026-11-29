@@ -85,6 +85,9 @@ final class ReaderModel {
     // estimates from text length elsewhere.
     var measuredPages: [Int: Int] = [:]
     var chapterLengths: [Int] = []
+    /// Pages per character to estimate with until the paginator has counts (carried over from the previous
+    /// size after a rotation or text size change, so the total doesn't jump while pages are recounted).
+    @ObservationIgnored var estimatedPagesPerChar: Double?
     @ObservationIgnored var jumpToPosition: ((Int, Double) -> Void)?
     /// Previous/next screen in a reflowable book's paged layout (keyboard on the Mac).
     @ObservationIgnored var turnPage: ((Int) -> Void)?
@@ -93,7 +96,8 @@ final class ReaderModel {
         let count = source.pageCount
         let measuredChars = measuredPages.keys.reduce(0) { $0 + (chapterLengths.indices.contains($1) ? chapterLengths[$1] : 0) }
         let measuredTotal = measuredPages.values.reduce(0, +)
-        let pagesPerChar = measuredChars > 0 ? Double(measuredTotal) / Double(measuredChars) : 1.0 / 1500
+        let pagesPerChar = measuredChars > 0 ? Double(measuredTotal) / Double(measuredChars)
+            : estimatedPagesPerChar ?? 1.0 / 1500
         return (0..<count).map { chapter in
             if let pages = measuredPages[chapter] { return pages }
             let chars = chapterLengths.indices.contains(chapter) ? chapterLengths[chapter] : 1500
@@ -331,17 +335,40 @@ final class ReaderModel {
     // MARK: Reading pace
 
     /// This book's pace (pages are denser in some books than others); the overall pace stands in until it's known.
+    /// Text books (EPUB, FB2…) time standard pages of `textPageChars` characters, since their screen pages
+    /// change size with rotation, window size and text size; PDF and DjVu time their own pages.
     private(set) var pace = ReadingPace()
     @ObservationIgnored private var overallPace = ReadingPace()
+    private static let textPageChars = 1500.0
     @ObservationIgnored private var lastTurn: (page: Int, at: Date)?
     /// Pages already timed or passed: going back and forward over them again isn't new reading.
     @ObservationIgnored private var furthestTimedPage = -1
-    @ObservationIgnored private var paceKey: String { "pace:" + (documentID ?? book.url.lastPathComponent) }
+    @ObservationIgnored private var pacePrefix: String { reflowable == nil ? "pace:" : "textpace:" }
+    @ObservationIgnored private var paceKey: String { pacePrefix + (documentID ?? book.url.lastPathComponent) }
 
     private func loadPace() {
         let decoder = JSONDecoder()
         pace = UserDefaults.standard.data(forKey: paceKey).flatMap { try? decoder.decode(ReadingPace.self, from: $0) } ?? ReadingPace()
-        overallPace = UserDefaults.standard.data(forKey: "pace:all").flatMap { try? decoder.decode(ReadingPace.self, from: $0) } ?? ReadingPace()
+        overallPace = UserDefaults.standard.data(forKey: pacePrefix + "all").flatMap { try? decoder.decode(ReadingPace.self, from: $0) } ?? ReadingPace()
+    }
+
+    /// Characters on a screen page here (text books), from the chapter's length and page count.
+    private var charsPerScreenPage: Double? {
+        let pages = chapterPages
+        guard reflowable != nil, chapterLengths.indices.contains(currentPage), pages.indices.contains(currentPage),
+              chapterLengths[currentPage] > 0 else { return nil }
+        return Double(chapterLengths[currentPage]) / Double(max(1, pages[currentPage]))
+    }
+
+    /// Standard pages left in a text book (characters after the reading position / `textPageChars`).
+    private var textPagesLeft: Double? {
+        let pages = chapterPages
+        guard chapterLengths.count == pages.count, pages.indices.contains(currentPage) else { return nil }
+        let before = pages[..<currentPage].reduce(0, +)
+        let inChapter = Double(min(max(0, globalPage - before - 1), pages[currentPage])) / Double(max(1, pages[currentPage]))
+        let chars = Double(chapterLengths[currentPage]) * (1 - inChapter)
+            + Double(chapterLengths[(currentPage + 1)...].reduce(0, +))
+        return chars / Self.textPageChars
     }
 
     /// Times each step forward by one page, or by a two-page spread (PDFs side by side on iPad, timed per page);
@@ -351,12 +378,16 @@ final class ReaderModel {
         defer { lastTurn = (page, now) }
         defer { furthestTimedPage = max(furthestTimedPage, page) }
         guard let last = lastTurn, page - last.page == 1 || page - last.page == 2, page > furthestTimedPage else { return }
-        let seconds = now.timeIntervalSince(last.at) / Double(page - last.page)
+        var seconds = now.timeIntervalSince(last.at) / Double(page - last.page)
+        if reflowable != nil {
+            guard let chars = charsPerScreenPage else { return }
+            seconds *= Self.textPageChars / chars
+        }
         guard pace.record(seconds) else { return }
         overallPace.record(seconds)
         let encoder = JSONEncoder()
         UserDefaults.standard.set(try? encoder.encode(pace), forKey: paceKey)
-        UserDefaults.standard.set(try? encoder.encode(overallPace), forKey: "pace:all")
+        UserDefaults.standard.set(try? encoder.encode(overallPace), forKey: pacePrefix + "all")
     }
 
     /// The app went to the background, or a suggestion/note/assistant is open: that time isn't reading time.
@@ -367,15 +398,23 @@ final class ReaderModel {
         // On unless switched off (launch arguments arrive as strings, so read it with bool(forKey:)).
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "showTimeLeft") == nil || defaults.bool(forKey: "showTimeLeft") else { return nil }
-        let total = reflowable == nil ? source.pageCount : totalPages
-        return pace.timeLeft(pages: total - readingPageNumber, fallback: overallPace)
+        if reflowable != nil {
+            guard let left = textPagesLeft, let seconds = pace.secondsPerPage ?? overallPace.secondsPerPage,
+                  left > 0 else { return nil }
+            return seconds * left
+        }
+        return pace.timeLeft(pages: source.pageCount - readingPageNumber, fallback: overallPace)
     }
 
     var timeLeftText: String? { timeLeft.map { ReadingPace.describe($0) + " left" } }
 
     /// "1.2 min a page" (or seconds), for the page picker.
     var paceText: String? {
-        guard let seconds = pace.secondsPerPage ?? overallPace.secondsPerPage else { return nil }
+        guard var seconds = pace.secondsPerPage ?? overallPace.secondsPerPage else { return nil }
+        if reflowable != nil {
+            guard let chars = charsPerScreenPage else { return nil }
+            seconds *= chars / Self.textPageChars
+        }
         return seconds < 90 ? "\(Int(seconds.rounded())) s a page" : String(format: "%.1f min a page", seconds / 60)
     }
 

@@ -127,6 +127,8 @@ extension ReflowableView {
         private var syncedHighlights: [Highlight] = []
         private var loading: Set<Int> = []
         let paginator: Paginator
+        /// Viewport and text size of the current page counts.
+        private var measuredFor: (size: CGSize, scale: Double)?
         #if os(macOS)
         var contextMenu: ((NSMenu, URL?) -> Void)?
         /// The link under the mouse at the last right-click (reported by the page before the menu opens).
@@ -152,6 +154,14 @@ extension ReflowableView {
                 size.height -= insets.top + insets.bottom
             }
             #endif
+            // Until the new size is counted, estimate from the old counts, scaled by how much text fits now.
+            let measured = model.measuredPages
+            let chars = measured.keys.reduce(0) { $0 + (model.chapterLengths.indices.contains($1) ? model.chapterLengths[$1] : 0) }
+            if chars > 0, let old = measuredFor, size.width > 0, size.height > 0 {
+                let area = (old.size.width * old.size.height) / (size.width * size.height) * (fontScale * fontScale) / (old.scale * old.scale)
+                model.estimatedPagesPerChar = Double(measured.values.reduce(0, +)) / Double(chars) * area
+            }
+            measuredFor = (size, fontScale)
             model.measuredPages = [:]
             paginator.start(in: host, size: size, scale: fontScale)
         }

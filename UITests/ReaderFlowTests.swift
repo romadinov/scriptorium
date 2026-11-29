@@ -174,9 +174,12 @@ final class ReaderFlowTests: XCTestCase {
     func testScrollLayout() throws {
         openFolder("Fiction")
         open(bookMatching: "Pride and Prejudice")
-        XCTAssertTrue(app.buttons["Reading options"].waitForExistence(timeout: 15))
-        app.buttons["Reading options"].tap()
+        let panel = app.buttons["Text Size & Layout"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 15))
+        panel.tap()
+        XCTAssertTrue(app.buttons["Scroll"].waitForExistence(timeout: 5))
         app.buttons["Scroll"].tap()
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()   // close the popover
         sleep(3)
         let indicator = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch
         let start = chapterNumber(indicator.label)
@@ -185,7 +188,8 @@ final class ReaderFlowTests: XCTestCase {
         snap("scroll-1")
         XCTAssertGreaterThanOrEqual(chapterNumber(indicator.label), start)
         // Restore the default for other tests.
-        app.buttons["Reading options"].tap()
+        panel.tap()
+        XCTAssertTrue(app.buttons["Pages (swipe)"].waitForExistence(timeout: 5))
         app.buttons["Pages (swipe)"].tap()
     }
 
@@ -994,10 +998,55 @@ final class ReaderFlowTests: XCTestCase {
         let label = app.buttons.matching(NSPredicate(format: "label CONTAINS ' left'")).firstMatch
         XCTAssertTrue(label.waitForExistence(timeout: 5), "No time-left estimate in the toolbar")
         snap("pace-1-toolbar")
+        // Bigger text makes more, smaller pages; the time to finish stays about the same.
+        let before = minutesLeft(label.label), pagesBefore = totalPages(indicator.label)
+        let openPanel = {
+            if self.app.buttons["Text Size & Layout"].exists {
+                self.app.buttons["Text Size & Layout"].tap()
+            } else {
+                self.app.buttons["More"].tap()
+                // With the time left showing, the toolbar overflows and More is a submenu of "…".
+                if !self.app.buttons["Text Size & Theme…"].waitForExistence(timeout: 3) { self.app.buttons["More"].firstMatch.tap() }
+                XCTAssertTrue(self.app.buttons["Text Size & Theme…"].waitForExistence(timeout: 5))
+                sleep(1)
+                self.app.buttons["Text Size & Theme…"].tap()
+            }
+        }
+        let closePanel = { self.app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap() }
+        openPanel()
+        let larger = app.buttons["Larger Text"]
+        XCTAssertTrue(larger.waitForExistence(timeout: 5))
+        for _ in 0..<8 { larger.tap() }
+        closePanel()
+        sleep(8)
+        let after = minutesLeft(label.label), pagesAfter = totalPages(indicator.label)
+        snap("pace-1b-bigger-text")
+        print("time left: \(before) → \(after) min, pages \(pagesBefore) → \(pagesAfter)")
+        XCTAssertGreaterThan(before, 0)
+        XCTAssertGreaterThan(Double(pagesAfter), Double(pagesBefore) * 1.2, "Bigger text didn't make more pages")
+        XCTAssertEqual(Double(after), Double(before), accuracy: Double(before) * 0.15 + 2,
+                       "Time left changed with the text size: \(before) → \(after) min")
+        openPanel()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Text size '")).firstMatch.tap()   // back to 100%
+        closePanel()
+        sleep(1)
         indicator.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'About ' AND label CONTAINS 'a page'")).firstMatch
             .waitForExistence(timeout: 5), "No pace in the page picker")
         snap("pace-2-picker")
+    }
+
+    /// "Chapter 2 of 9, page 9 of 986, …" → 986.
+    private func totalPages(_ label: String) -> Int {
+        (try? Regex("page [0-9]+ of ≈?([0-9]+)").firstMatch(in: label)).flatMap { $0.output[1].substring.flatMap { Int($0) } } ?? 0
+    }
+
+    /// "… · 2 h 51 min left" → 171.
+    private func minutesLeft(_ label: String) -> Int {
+        let numbers = { (unit: String) in
+            (try? Regex("([0-9]+) \(unit)").firstMatch(in: label)).flatMap { $0.output[1].substring.flatMap { Int($0) } } ?? 0
+        }
+        return numbers("h") * 60 + numbers("min")
     }
 
     /// No Mail account on the simulator: after asking for the Kindle address it falls back to the share sheet.
