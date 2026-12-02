@@ -358,6 +358,7 @@ final class LinkTrackingPDFView: PDFView {
             forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.visibilityChanged() }
         }
+        visibilityChanged()   // a window opened behind others never reports a change
     }
 
     private func visibilityChanged() {
