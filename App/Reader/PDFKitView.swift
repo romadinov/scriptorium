@@ -32,6 +32,8 @@ struct PDFKitView: NSViewRepresentable {
         }
         // While reading aloud, a click on a word continues reading from there.
         view.onClick = { [weak coordinator] event in coordinator?.clickedWhileReading(event) ?? false }
+        view.keepsRendering = { [weak model] in model?.isReadingAloud ?? false }
+        view.onUnpark = { [weak coordinator, weak model] in coordinator?.sync(highlights: model?.highlights ?? []) }
         return view
     }
 
@@ -150,6 +152,9 @@ extension PDFKitView {
             observers.append(center.addObserver(forName: .PDFViewPageChanged, object: view, queue: .main) { [weak self, weak view] _ in
                 MainActor.assumeIsolated {
                     guard let self, let view, let page = view.currentPage, let doc = view.document else { return }
+                    #if os(macOS)
+                    if (view as? LinkTrackingPDFView)?.isParked == true { return }
+                    #endif
                     self.model.currentPage = doc.index(for: page)
                 }
             })
@@ -159,8 +164,11 @@ extension PDFKitView {
                     self.model.selection = view.currentSelection?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 }
             })
-            model.jumpToPage = { [weak view] index in
-                guard let view, let page = view.document?.page(at: index) else { return }
+            model.jumpToPage = { [weak self, weak view] index in
+                guard let view, let page = self?.model.pdfDocument?.page(at: index) else { return }
+                #if os(macOS)
+                if (view as? LinkTrackingPDFView)?.goWhileParked(to: page) == true { return }
+                #endif
                 view.go(to: page)
             }
             model.captureSelection = { [weak view] in
@@ -210,7 +218,7 @@ extension PDFKitView {
         }
 
         func sync(highlights: [Highlight]) {
-            guard let doc = pdfView?.document else { return }
+            guard pdfView != nil, let doc = model.pdfDocument else { return }
             let wanted = Dictionary(uniqueKeysWithValues: highlights.compactMap { h -> (UUID, Highlight)? in
                 if case .pdf = h.location { return (h.id, h) }
                 return nil
@@ -325,6 +333,69 @@ final class LinkTrackingPDFView: PDFView {
     override func mouseDown(with event: NSEvent) {
         if onClick?(event) == true { return }
         super.mouseDown(with: event)
+    }
+
+    // MARK: Parking while out of sight
+
+    /// Not parked while this is true (reading aloud turns pages in a window behind others).
+    var keepsRendering: () -> Bool = { false }
+    /// Called after the document is back, so highlights added meanwhile are drawn.
+    var onUnpark: () -> Void = {}
+    /// While the window can't be seen, the document is detached: PDFKit then drops its rendered tiles and
+    /// image caches (hundreds of MB for a few big PDFs). It comes back, at the same place, when the window shows.
+    private(set) var isParked = false
+    private var parked: (document: PDFDocument, destination: PDFDestination?, scale: CGFloat, autoScales: Bool)?
+    private var parkTimer: Timer?
+    private var occlusionObserver: NSObjectProtocol?
+    private static let parkDelay: TimeInterval = 30   // switching apps for a moment shouldn't mean a redraw
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        occlusionObserver.map(NotificationCenter.default.removeObserver)
+        occlusionObserver = nil
+        guard let window else { parkTimer?.invalidate(); return }
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.visibilityChanged() }
+        }
+    }
+
+    private func visibilityChanged() {
+        parkTimer?.invalidate()
+        parkTimer = nil
+        if window?.occlusionState.contains(.visible) == true {
+            unpark()
+        } else if parked == nil {
+            parkTimer = Timer.scheduledTimer(withTimeInterval: Self.parkDelay, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.park() }
+            }
+        }
+    }
+
+    private func park() {
+        guard parked == nil, let document, window?.occlusionState.contains(.visible) == false, !keepsRendering() else { return }
+        parked = (document, currentDestination, scaleFactor, autoScales)
+        isParked = true
+        self.document = nil
+    }
+
+    private func unpark() {
+        guard let state = parked else { return }
+        parked = nil
+        document = state.document
+        if state.autoScales { autoScales = true } else { scaleFactor = state.scale }
+        if let destination = state.destination { super.go(to: destination) }
+        onUnpark()
+        // Page-change notifications from re-attaching arrive on the main queue; let them pass first.
+        DispatchQueue.main.async { [weak self] in self?.isParked = false }
+    }
+
+    /// A jump while parked: remembered, and shown when the window is visible again.
+    func goWhileParked(to page: PDFPage) -> Bool {
+        guard let state = parked else { return false }
+        parked = (state.document, PDFDestination(page: page, at: CGPoint(x: 0, y: page.bounds(for: .cropBox).maxY)),
+                  state.scale, state.autoScales)
+        return true
     }
     #endif
 
