@@ -8,6 +8,8 @@ struct MacReaderView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(SettingsStore.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
+    /// The window is the key window (the book being read).
+    @Environment(\.appearsActive) private var appearsActive
     @State private var model: ReaderModel?
     @State private var openError: String?
     /// PDF/DjVu shown as reflowable text (remembered per book).
@@ -68,7 +70,12 @@ struct MacReaderView: View {
             guard phase == .active, let model else { return }
             Task { await model.checkRemotePosition(localSavedAt: library.lastPositionDate(book)) }
         }
-        .onDisappear { model?.readAloud.stop() }
+        .onAppear { OpenBookWindows.opened(library.relativePath(book.url)) }
+        .onChange(of: appearsActive, initial: true) { _, active in if active, !OpenBookWindows.disabled { library.noteRead(book) } }
+        .onDisappear {
+            model?.readAloud.stop()
+            OpenBookWindows.closed(library.relativePath(book.url))
+        }
     }
 }
 

@@ -130,6 +130,7 @@ struct MacLibraryView: View {
             handleIncoming(urls)
         }
         .onAppear {
+            OpenBookWindows.restore(library: library) { openWindow(id: "book", value: $0) }
             if !router.incoming.isEmpty { handleIncoming(router.incoming); router.incoming = [] }
             #if DEBUG
             DebugSnapshots.scheduleIfRequested()

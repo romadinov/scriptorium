@@ -34,6 +34,7 @@ struct ScriptoriumMacApp: App {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
             }
             CommandGroup(after: .newItem) {
+                OpenRecentMenu(library: library)
                 Button("Show Library in Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.root]) }
             }
             ReaderCommands()
@@ -74,9 +75,73 @@ final class MacRouter {
     var newFolderRequested = false
 }
 
+/// The book windows open when the app quits come back at the next launch, the last one read in front
+/// (whether or not macOS restores windows: "Close windows when quitting an application" is on by default).
+@MainActor
+enum OpenBookWindows {
+    private static let key = "mac.openBooks"
+    /// Set when the app starts quitting: windows closing then stay on the list.
+    static var isTerminating = false
+    private static var restored = false
+    /// Snapshot and test runs (-ApplePersistenceIgnoreState YES) neither reopen nor record the reader's windows.
+    static var disabled: Bool { UserDefaults.standard.bool(forKey: "ApplePersistenceIgnoreState") }
+
+    static func opened(_ path: String) {
+        guard !disabled else { return }
+        var paths = UserDefaults.standard.stringArray(forKey: key) ?? []
+        guard !paths.contains(path) else { return }
+        paths.append(path)
+        UserDefaults.standard.set(paths, forKey: key)
+    }
+
+    static func closed(_ path: String) {
+        guard !isTerminating, !disabled else { return }
+        var paths = UserDefaults.standard.stringArray(forKey: key) ?? []
+        paths.removeAll { $0 == path }
+        UserDefaults.standard.set(paths, forKey: key)
+    }
+
+    /// Once per launch: reopens the windows, least recently read first so the last one ends up in front.
+    static func restore(library: LibraryStore, open: (URL) -> Void) {
+        guard !restored, !disabled else { return }
+        restored = true
+        let paths = UserDefaults.standard.stringArray(forKey: key) ?? []
+        let recent = library.recentBooks.map { library.relativePath($0.url) }
+        let ordered = paths.sorted { (recent.firstIndex(of: $0) ?? .max) > (recent.firstIndex(of: $1) ?? .max) }
+        for path in ordered {
+            let url = library.root.appending(path: path)
+            if FileManager.default.fileExists(atPath: url.path) { open(url) } else { closed(path) }
+        }
+    }
+}
+
+/// File › Open Recent: the books read last, newest first.
+struct OpenRecentMenu: View {
+    let library: LibraryStore
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Menu("Open Recent") {
+            ForEach(library.recentBooks) { book in
+                Button(book.title) { openWindow(id: "book", value: book.url) }
+            }
+            if !library.recentBooks.isEmpty {
+                Divider()
+                Button("Clear Menu") { library.clearRecent() }
+            }
+        }
+        .disabled(library.recentBooks.isEmpty)
+    }
+}
+
 final class MacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if DeveloperBuild.isDeveloper { MainActor.assumeIsolated { CrashReporter.shared.start() } }   // → iCloud Drive › Scriptorium › Crash reports
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated { OpenBookWindows.isTerminating = true }
+        return .terminateNow
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

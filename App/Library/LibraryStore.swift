@@ -365,6 +365,36 @@ final class LibraryStore {
         UserDefaults.standard.set(Date(), forKey: "positionDate:\(relativePath(book.url))")
     }
 
+    // MARK: Recently read
+
+    /// Books read most recently, newest first (Mac: File › Open Recent). Missing files are left out.
+    private(set) var recentBooks: [Book] = LibraryStore.loadRecent()
+
+    private static let recentLimit = 12
+
+    private static func loadRecent() -> [Book] {
+        (UserDefaults.standard.stringArray(forKey: "recentBooks") ?? [])
+            .map { Book(url: rootURL.appending(path: $0)) }
+            .filter { FileManager.default.fileExists(atPath: $0.url.path) }
+    }
+
+    /// Moves the book to the top of the recent list.
+    func noteRead(_ book: Book) {
+        let path = relativePath(book.url)
+        var paths = UserDefaults.standard.stringArray(forKey: "recentBooks") ?? []
+        guard paths.first != path else { return }
+        paths.removeAll { $0 == path }
+        paths.insert(path, at: 0)
+        paths = Array(paths.prefix(Self.recentLimit))
+        UserDefaults.standard.set(paths, forKey: "recentBooks")
+        recentBooks = Self.loadRecent()
+    }
+
+    func clearRecent() {
+        UserDefaults.standard.removeObject(forKey: "recentBooks")
+        recentBooks = []
+    }
+
     // MARK: Helpers
 
     func relativePath(_ url: URL) -> String {
