@@ -350,6 +350,19 @@ final class ReaderModel {
         let decoder = JSONDecoder()
         pace = UserDefaults.standard.data(forKey: paceKey).flatMap { try? decoder.decode(ReadingPace.self, from: $0) } ?? ReadingPace()
         overallPace = UserDefaults.standard.data(forKey: pacePrefix + "all").flatMap { try? decoder.decode(ReadingPace.self, from: $0) } ?? ReadingPace()
+        // Text books timed before build 45 kept seconds per screen page under "pace:": used (converted) until new pages are timed.
+        legacyScreenPace = reflowable == nil ? nil
+            : UserDefaults.standard.data(forKey: "pace:" + (documentID ?? book.url.lastPathComponent))
+                .flatMap { try? decoder.decode(ReadingPace.self, from: $0) }?.secondsPerPage
+    }
+
+    @ObservationIgnored private var legacyScreenPace: Double?
+
+    /// Seconds per page: screen pages for PDFs, standard 1500-character pages for text books.
+    private var secondsPerPage: Double? {
+        if let seconds = pace.secondsPerPage ?? overallPace.secondsPerPage { return seconds }
+        guard let legacy = legacyScreenPace, let chars = charsPerScreenPage else { return nil }
+        return legacy * Self.textPageChars / chars
     }
 
     /// Characters on a screen page here (text books), from the chapter's length and page count.
@@ -399,7 +412,7 @@ final class ReaderModel {
         let defaults = UserDefaults.standard
         guard defaults.object(forKey: "showTimeLeft") == nil || defaults.bool(forKey: "showTimeLeft") else { return nil }
         if reflowable != nil {
-            guard let left = textPagesLeft, let seconds = pace.secondsPerPage ?? overallPace.secondsPerPage,
+            guard let left = textPagesLeft, let seconds = secondsPerPage,
                   left > 0 else { return nil }
             return seconds * left
         }
@@ -410,7 +423,7 @@ final class ReaderModel {
 
     /// "1.2 min a page" (or seconds), for the page picker.
     var paceText: String? {
-        guard var seconds = pace.secondsPerPage ?? overallPace.secondsPerPage else { return nil }
+        guard var seconds = secondsPerPage else { return nil }
         if reflowable != nil {
             guard let chars = charsPerScreenPage else { return nil }
             seconds *= chars / Self.textPageChars

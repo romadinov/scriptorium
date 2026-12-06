@@ -985,6 +985,34 @@ final class ReaderFlowTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10), "Should start in the library after closing the book")
     }
 
+    /// Scroll layout: reading screen by screen (a swipe up, then a pause) learns the pace too.
+    func testShowsTimeLeftInScrollLayout() throws {
+        openFolder("Fiction")
+        open(bookMatching: "Pride and Prejudice, EPUB")
+        let panel = app.buttons["Text Size & Layout"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 15))
+        panel.tap()
+        XCTAssertTrue(app.buttons["Scroll"].waitForExistence(timeout: 5))
+        app.buttons["Scroll"].tap()
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        sleep(3)
+        let indicator = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch
+        let web = app.webViews.firstMatch
+        for step in 0..<10 {             // a screenful at a time, ~5 s each
+            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+                .press(forDuration: 0.05, thenDragTo: web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(5)
+            print("step \(step): \(indicator.label)")
+        }
+        let label = app.buttons.matching(NSPredicate(format: "label CONTAINS ' left'")).firstMatch
+        let shown = label.waitForExistence(timeout: 5)
+        snap("pace-scroll")
+        panel.tap()
+        XCTAssertTrue(app.buttons["Pages (swipe)"].waitForExistence(timeout: 5))
+        app.buttons["Pages (swipe)"].tap()
+        XCTAssertTrue(shown, "No time-left estimate after reading in the scroll layout")
+    }
+
     func testShowsTimeLeftAfterAFewPages() throws {
         openFolder("Fiction")
         open(bookMatching: "Pride and Prejudice, EPUB")
