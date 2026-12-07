@@ -120,7 +120,7 @@ final class DeviceTransfers {
                         try directory.send(book, folder: folder, to: device.id)
                     }
                 }.value
-                let place = inbox == nil ? "" : " (iCloud Inbox\(folder.isEmpty ? "" : " › " + folder))"
+                let place = inbox == nil ? (folder.isEmpty ? "" : " › " + folder) : " (iCloud Inbox\(folder.isEmpty ? "" : " › " + folder))"
                 status = "Sent “\(title)” to \(device.name)\(place). It appears there next time Scriptorium is open."
             } catch {
                 status = "Couldn't send “\(title)”: \(error.localizedDescription)"

@@ -748,14 +748,19 @@ final class ReaderFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Test Mac"].waitForExistence(timeout: 5))
         snap("transfer-4-reader-menu")
         app.buttons["Test Mac"].tap()
-        // A new folder there, typed in the picker.
-        let newFolder = app.textFields["New folder"]
-        XCTAssertTrue(newFolder.waitForExistence(timeout: 5))
+        // A new folder there: New Folder in the picker, inside the selected folder (Physics).
+        let newFolder = app.buttons["New Folder"]
+        XCTAssertTrue(newFolder.waitForExistence(timeout: 5), "No New Folder button")
         newFolder.tap()
-        newFolder.typeText("From iPad")
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        snap("transfer-5a-new-folder-name")
+        name.typeText("From iPad")
+        app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.staticTexts["From iPad"].waitForExistence(timeout: 5), "New folder not listed")
         snap("transfer-5-new-folder")
         app.buttons["Send"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Sent “Thermodynamics” to Test Mac'")).firstMatch
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Sent “Thermodynamics” to Test Mac' AND label CONTAINS 'From iPad'")).firstMatch
             .waitForExistence(timeout: 10), "No confirmation in the reader")
 
         // To an iPad: its iCloud Inbox folders (which mirror its library), delivered into the Inbox.

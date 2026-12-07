@@ -35,13 +35,15 @@ struct SendToMenu: View {
     }
 }
 
-/// Where on the other device: its library folders (as it last reported them), or a new one.
+/// Where on the other device: its library folders (as it last reported them), or a new one made here
+/// (New Folder, inside the selected folder; created there when the book arrives).
 struct SendBookView: View {
     @Environment(DeviceTransfers.self) private var transfers
     @Environment(\.dismiss) private var dismiss
     @State private var selection: String = ""
-    @State private var newFolder = ""
-    @State private var creating = false
+    @State private var newFolders: [String] = []
+    @State private var naming = false
+    @State private var newName = ""
 
     var body: some View {
         if let pending = transfers.pending {
@@ -54,16 +56,30 @@ struct SendBookView: View {
         }
     }
 
+    /// The device's folders plus the ones made here, each under its parent.
+    private func allFolders(_ pending: DeviceTransfers.PendingSend) -> [String] {
+        let all = Set((pending.folders ?? []) + newFolders)
+        return all.sorted { a, b in
+            let x = a.split(separator: "/"), y = b.split(separator: "/")
+            for (p, q) in zip(x, y) where p != q { return String(p).localizedStandardCompare(String(q)) == .orderedAscending }
+            return x.count < y.count
+        }
+    }
+
     private func content(_ pending: DeviceTransfers.PendingSend) -> some View {
-        let folders = pending.folders ?? []
-        return NavigationStack {
-            List(selection: Binding(get: { creating ? nil : selection }, set: { if let value = $0 { selection = value; creating = false } })) {
+        NavigationStack {
+            List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
                 Section {
                     Label("Library", systemImage: "books.vertical").tag("")
-                    ForEach(folders, id: \.self) { folder in
-                        Label((folder as NSString).lastPathComponent, systemImage: "folder")
-                            .padding(.leading, CGFloat(folder.split(separator: "/").count - 1) * 18)
-                            .tag(folder)
+                    ForEach(allFolders(pending), id: \.self) { folder in
+                        HStack {
+                            Label((folder as NSString).lastPathComponent, systemImage: "folder")
+                            if newFolders.contains(folder) {
+                                Text("New").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.leading, CGFloat(folder.split(separator: "/").count - 1) * 18)
+                        .tag(folder)
                     }
                 } header: {
                     Text(pending.inbox == nil ? "Folder on \(pending.device.name)" : "Folder in the iCloud Inbox")
@@ -73,17 +89,6 @@ struct SendBookView: View {
                     } else if pending.folders == nil {
                         Text("\(pending.device.name) hasn't shared its folders yet — open Scriptorium there once to see them.")
                     }
-                }
-                Section {
-                    HStack {
-                        Image(systemName: "folder.badge.plus").foregroundStyle(.tint)
-                        TextField("New folder", text: $newFolder)
-                            .onChange(of: newFolder) { _, name in creating = !name.trimmingCharacters(in: .whitespaces).isEmpty }
-                            .onSubmit { send(pending) }
-                    }
-                } footer: {
-                    Text(creating ? "“\(destination(pending))” will be created on \(pending.device.name)."
-                                  : "Or type a name to create a folder there (inside the selected one).")
                 }
             }
             #if os(iOS)
@@ -97,22 +102,36 @@ struct SendBookView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { transfers.pending = nil; dismiss() }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Folder", systemImage: "folder.badge.plus") { newName = ""; naming = true }
+                        .help("New folder on \(pending.device.name), inside the selected one")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send") { send(pending) }.keyboardShortcut(.defaultAction)
                 }
             }
+            .alert("New Folder", isPresented: $naming) {
+                TextField("Name", text: $newName)
+                Button("Cancel", role: .cancel) {}
+                Button("Create") { addFolder() }
+            } message: {
+                Text(selection.isEmpty ? "In the library on \(pending.device.name)."
+                     : "Inside “\((selection as NSString).lastPathComponent)” on \(pending.device.name).")
+            }
         }
     }
 
-    /// The chosen folder, or a new folder inside it.
-    private func destination(_ pending: DeviceTransfers.PendingSend) -> String {
-        let name = newFolder.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
-        guard creating, !name.isEmpty else { return selection }
-        return selection.isEmpty ? name : selection + "/" + name
+    /// Adds the typed folder inside the selected one and selects it.
+    private func addFolder() {
+        let name = newName.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
+        guard !name.isEmpty else { return }
+        let path = selection.isEmpty ? name : selection + "/" + name
+        if !newFolders.contains(path) { newFolders.append(path) }
+        selection = path
     }
 
     private func send(_ pending: DeviceTransfers.PendingSend) {
-        transfers.send(pending.book, folder: destination(pending), to: pending.device, inbox: pending.inbox)
+        transfers.send(pending.book, folder: selection, to: pending.device, inbox: pending.inbox)
         transfers.pending = nil
         dismiss()
     }
