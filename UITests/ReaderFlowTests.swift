@@ -732,9 +732,11 @@ final class ReaderFlowTests: XCTestCase {
         XCTAssertTrue(mac.waitForExistence(timeout: 5), "Other device not listed")
         snap("transfer-2-menu")
         mac.tap()
-        // Choose the folder on the other device: it reported Archive and Physics; Physics is preselected.
+        // Choose the folder on the other device (it reported Archive and Physics): nothing is chosen until you do.
         XCTAssertTrue(app.staticTexts["Folder on Test Mac"].waitForExistence(timeout: 5), "No folder picker")
+        XCTAssertFalse(app.buttons["Send"].isEnabled, "Send before a folder was chosen")
         app.staticTexts["Archive"].tap()
+        XCTAssertTrue(app.buttons["Send"].isEnabled)
         snap("transfer-2b-folders")
         app.buttons["Send"].tap()
         let sent = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Sent “Thermodynamics” to Test Mac'")).firstMatch
@@ -749,6 +751,8 @@ final class ReaderFlowTests: XCTestCase {
         snap("transfer-4-reader-menu")
         app.buttons["Test Mac"].tap()
         // A new folder there: New Folder in the picker, inside the selected folder (Physics).
+        XCTAssertTrue(app.staticTexts["Physics"].waitForExistence(timeout: 5))
+        app.staticTexts["Physics"].tap()
         let newFolder = app.buttons["New Folder"]
         XCTAssertTrue(newFolder.waitForExistence(timeout: 5), "No New Folder button")
         newFolder.tap()

@@ -35,12 +35,12 @@ struct SendToMenu: View {
     }
 }
 
-/// Where on the other device: its library folders (as it last reported them), or a new one made here
-/// (New Folder, inside the selected folder; created there when the book arrives).
+/// Where on the other device: nothing is chosen until the reader picks one of its library folders (as it last
+/// reported them) or makes a new one with New Folder (inside the selected folder).
 struct SendBookView: View {
     @Environment(DeviceTransfers.self) private var transfers
     @Environment(\.dismiss) private var dismiss
-    @State private var selection: String = ""
+    @State private var selection: String?
     @State private var newFolders: [String] = []
     @State private var naming = false
     @State private var newName = ""
@@ -48,9 +48,6 @@ struct SendBookView: View {
     var body: some View {
         if let pending = transfers.pending {
             content(pending)
-                .onAppear {
-                    selection = (pending.folders ?? []).contains(pending.folder) ? pending.folder : ""
-                }
         } else {
             ContentUnavailableView("Nothing to Send", systemImage: "paperplane")
         }
@@ -68,9 +65,9 @@ struct SendBookView: View {
 
     private func content(_ pending: DeviceTransfers.PendingSend) -> some View {
         NavigationStack {
-            List(selection: Binding(get: { selection }, set: { if let value = $0 { selection = value } })) {
+            List(selection: $selection) {
                 Section {
-                    Label("Library", systemImage: "books.vertical").tag("")
+                    Label("Library", systemImage: "books.vertical").tag(String?.some(""))
                     ForEach(allFolders(pending), id: \.self) { folder in
                         HStack {
                             Label((folder as NSString).lastPathComponent, systemImage: "folder")
@@ -79,12 +76,14 @@ struct SendBookView: View {
                             }
                         }
                         .padding(.leading, CGFloat(folder.split(separator: "/").count - 1) * 18)
-                        .tag(folder)
+                        .tag(String?.some(folder))
                     }
                 } header: {
                     Text(pending.inbox == nil ? "Folder on \(pending.device.name)" : "Folder in the iCloud Inbox")
                 } footer: {
-                    if pending.inbox != nil {
+                    if selection == nil {
+                        Text("Choose a folder, or make a new one with New Folder.")
+                    } else if pending.inbox != nil {
                         Text("The Inbox mirrors \(pending.device.name)'s library; it imports from here into the same folder.")
                     } else if pending.folders == nil {
                         Text("\(pending.device.name) hasn't shared its folders yet — open Scriptorium there once to see them.")
@@ -108,6 +107,7 @@ struct SendBookView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send") { send(pending) }.keyboardShortcut(.defaultAction)
+                        .disabled(selection == nil)
                 }
             }
             .alert("New Folder", isPresented: $naming) {
@@ -115,8 +115,8 @@ struct SendBookView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Create") { addFolder() }
             } message: {
-                Text(selection.isEmpty ? "In the library on \(pending.device.name)."
-                     : "Inside “\((selection as NSString).lastPathComponent)” on \(pending.device.name).")
+                Text((selection ?? "").isEmpty ? "In the library on \(pending.device.name)."
+                     : "Inside “\(((selection ?? "") as NSString).lastPathComponent)” on \(pending.device.name).")
             }
         }
     }
@@ -125,12 +125,14 @@ struct SendBookView: View {
     private func addFolder() {
         let name = newName.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "/", with: "-")
         guard !name.isEmpty else { return }
-        let path = selection.isEmpty ? name : selection + "/" + name
+        let parent = selection ?? ""
+        let path = parent.isEmpty ? name : parent + "/" + name
         if !newFolders.contains(path) { newFolders.append(path) }
         selection = path
     }
 
     private func send(_ pending: DeviceTransfers.PendingSend) {
+        guard let selection else { return }
         transfers.send(pending.book, folder: selection, to: pending.device, inbox: pending.inbox)
         transfers.pending = nil
         dismiss()
