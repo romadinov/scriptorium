@@ -808,6 +808,38 @@ final class ReaderFlowTests: XCTestCase {
     }
 
     /// A saved web page with hard-coded dark text stays readable in dark mode (screenshot check).
+    /// Reading History (library toolbar): the books just read, newest first, with where and on which device; choosing
+    /// one opens it.
+    func testReadingHistory() throws {
+        openFolder("Physics")
+        open(bookMatching: "Thermodynamics, PDF")
+        XCTAssertTrue(app.buttons["Assistant"].waitForExistence(timeout: 15))
+        sleep(6)                                   // the position is shared a few seconds after opening
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        openFolder("Fiction")
+        open(bookMatching: "Pride and Prejudice, EPUB")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch.waitForExistence(timeout: 20))
+        sleep(6)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        let history = app.buttons["Reading History"]
+        if !history.waitForExistence(timeout: 5) { app.buttons["More"].tap() }
+        XCTAssertTrue(history.waitForExistence(timeout: 5), "No Reading History button")
+        history.tap()
+        let pride = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pride and Prejudice'")).firstMatch
+        let thermo = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thermodynamics'")).firstMatch
+        XCTAssertTrue(pride.waitForExistence(timeout: 10), "Pride and Prejudice not in the history")
+        XCTAssertTrue(thermo.exists, "Thermodynamics not in the history")
+        // (Order is covered by the core tests: the seeded "Test Mac" position is dated in the future.)
+        XCTAssertTrue(pride.label.contains("iPad"), "Row doesn't say which device: \(pride.label)")
+        snap("history-1")
+        thermo.tap()
+        XCTAssertTrue(app.buttons["Assistant"].waitForExistence(timeout: 15), "Choosing a book in the history didn't open it")
+        snap("history-2-opened")
+    }
+
     /// A real saved article (site CSS with fixed pixel sizes and a sidebar column): the text follows Larger Text and
     /// fills the width. Seed "Article.webarchive" (any saved web page) at the library top to run this.
     func testWebArchiveTextSizeAndWidth() throws {

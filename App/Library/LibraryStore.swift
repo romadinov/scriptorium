@@ -96,13 +96,18 @@ final class LibraryStore {
             UserDefaults.standard.removeObject(forKey: "lastOpenBook")
             return
         }
+        reveal(Book(url: url))
+    }
+
+    /// Opens a book inside its folder (so Back goes there).
+    func reveal(_ book: Book) {
         var routes: [LibraryRoute] = []
         var folder = root
-        for part in relative.split(separator: "/").dropLast() {
+        for part in relativePath(book.url).split(separator: "/").dropLast() {
             folder = folder.appending(path: String(part))
             routes.append(.folder(Folder(url: folder)))
         }
-        path = routes + [.book(Book(url: url))]
+        path = routes + [.book(book)]
     }
 
     /// Only the iPad imports from (and mirrors its folders into) the shared iCloud Inbox.
@@ -393,6 +398,44 @@ final class LibraryStore {
     func clearRecent() {
         UserDefaults.standard.removeObject(forKey: "recentBooks")
         recentBooks = []
+    }
+
+    // MARK: Reading history
+
+    struct HistoryItem: Identifiable {
+        var id: String { documentID }
+        let documentID: String
+        let book: Book
+        let position: SyncedPosition
+    }
+
+    /// Books read on any device (positions shared through iCloud), most recent first — only those still in this
+    /// library: found at the path the other device reported, by fingerprint, or by file name.
+    func readingHistory() async -> [HistoryItem] {
+        let entries = await PositionStore.shared.history()
+        let fileManager = FileManager.default
+        // Fingerprints already computed here ("path|size|date" → id), to place books whose position has no path.
+        var pathForID: [String: String] = [:]
+        for (key, value) in UserDefaults.standard.dictionary(forKey: "fingerprints") as? [String: String] ?? [:] {
+            pathForID[value] = key.components(separatedBy: "|").dropLast(2).joined(separator: "|")
+        }
+        var byName: [String: Book]?
+        var seen = Set<String>()
+        var items: [HistoryItem] = []
+        for entry in entries {
+            var found: Book?
+            for candidate in [entry.position.path, pathForID[entry.documentID]].compactMap({ $0 }) {
+                let url = root.appending(path: candidate)
+                if fileManager.fileExists(atPath: url.path) { found = Book(url: url); break }
+            }
+            if found == nil, let name = entry.position.path.map({ ($0 as NSString).lastPathComponent }) {
+                if byName == nil { byName = Dictionary(allBooks().map { ($0.url.lastPathComponent, $0) }, uniquingKeysWith: { a, _ in a }) }
+                found = byName?[name]
+            }
+            guard let book = found, seen.insert(relativePath(book.url)).inserted else { continue }
+            items.append(HistoryItem(documentID: entry.documentID, book: book, position: entry.position))
+        }
+        return items
     }
 
     // MARK: Helpers

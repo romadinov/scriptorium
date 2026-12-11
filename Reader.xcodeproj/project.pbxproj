@@ -20,6 +20,7 @@
 		1B3A404FE145E91F789AFC27 /* ReaderAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7376A283B1D2ECC95F366831 /* ReaderAppearance.swift */; };
 		1BE3116CCFBC9527091D2D6A /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854C56DF1747ADE0191C68E5 /* SettingsStore.swift */; };
 		1F91408DB5E5794529C54E20 /* MacReadLaterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EB19160FD15C30982DF2AB /* MacReadLaterView.swift */; };
+		25F0EC0737F12B2FCED1BF5E /* ReadingHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94DF816F8F875CF822C5C53 /* ReadingHistoryView.swift */; };
 		292B8784CC573534982A7A39 /* SendToMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D6C1D3BA7511FA6CA964C21 /* SendToMenu.swift */; };
 		293D6C5CF4AE3C52E40DD924 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 91665D257827EDB0F9C72846 /* Assets.xcassets */; };
 		33B03227DE3AA32C4B7D19A1 /* DeveloperBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF90C61B9AA0BA709D18C5C /* DeveloperBuild.swift */; };
@@ -55,6 +56,7 @@
 		98C58A397921DDBA2F8D68DE /* PDFKitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99F1B3375B9DD7B88E1C3A8 /* PDFKitView.swift */; };
 		9A3079A046A5E0ED7E3FAF88 /* MacBookIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B72636D2BA40F176558A0255 /* MacBookIndex.swift */; };
 		9D093E71EC7ACCC99E90B58D /* SendToKindle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5037B9776EE51DAF6A2A2A16 /* SendToKindle.swift */; };
+		A094896BF1654024828840D2 /* ReadingHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E94DF816F8F875CF822C5C53 /* ReadingHistoryView.swift */; };
 		A3380EA9A4BD8E7D4C59652D /* PagedImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D898DB03683B4C2A2A7A7D /* PagedImageView.swift */; };
 		A6B1A96CE5F461CA9136E455 /* ReadAloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90EF6C34659EAE99694BF514 /* ReadAloud.swift */; };
 		A6E2A29AD3656CC4B3B146C2 /* ReaderModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D50ED6D61D0776BC7B432C9 /* ReaderModel.swift */; };
@@ -152,6 +154,7 @@
 		DC6877D995357715B462C891 /* ReaderCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ReaderCore; path = Packages/ReaderCore; sourceTree = SOURCE_ROOT; };
 		DE6CE1A6FE443F5FC467FDAB /* Paginator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paginator.swift; sourceTree = "<group>"; };
 		E102A0CAA2AF8FB6812B64D0 /* ZoomedImageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomedImageView.swift; sourceTree = "<group>"; };
+		E94DF816F8F875CF822C5C53 /* ReadingHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingHistoryView.swift; sourceTree = "<group>"; };
 		EB1B699B6763846BB7FEBB14 /* ReaderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderScreen.swift; sourceTree = "<group>"; };
 		EE1E990AFC7A9332B2AC6B13 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F57DB8D01F9BCB39C0B60A7B /* AssistantPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantPanel.swift; sourceTree = "<group>"; };
@@ -317,6 +320,7 @@
 				1DA9A741B605945E576B9C57 /* DeviceTransfers.swift */,
 				50DDEB6759BD6CF8EE219A29 /* Platform.swift */,
 				7376A283B1D2ECC95F366831 /* ReaderAppearance.swift */,
+				E94DF816F8F875CF822C5C53 /* ReadingHistoryView.swift */,
 				3210708FD2C6DCA964EB0114 /* RemotePositionPill.swift */,
 				5037B9776EE51DAF6A2A2A16 /* SendToKindle.swift */,
 				3D6C1D3BA7511FA6CA964C21 /* SendToMenu.swift */,
@@ -505,6 +509,7 @@
 				08D1C680D35B70D715278F31 /* ReaderAppearance.swift in Sources */,
 				A6E2A29AD3656CC4B3B146C2 /* ReaderModel.swift in Sources */,
 				B6239842E4B6C50E3BC038A6 /* ReaderScreen.swift in Sources */,
+				A094896BF1654024828840D2 /* ReadingHistoryView.swift in Sources */,
 				F724DA519FFC3D85D1BE9716 /* ReflowableView.swift in Sources */,
 				14B7F9A4705ABF8A9EA01714 /* RemotePositionPill.swift in Sources */,
 				81AEE5DD12A1E0F275A7B195 /* SendToKindle.swift in Sources */,
@@ -554,6 +559,7 @@
 				D9DF99354F2C1A7D9F93BB0A /* ReadAloud.swift in Sources */,
 				1B3A404FE145E91F789AFC27 /* ReaderAppearance.swift in Sources */,
 				7D934473BD62EA2034DFB851 /* ReaderModel.swift in Sources */,
+				25F0EC0737F12B2FCED1BF5E /* ReadingHistoryView.swift in Sources */,
 				653D99CE596977ABFF9D85D7 /* ReflowableView.swift in Sources */,
 				CE93A67E2158D2F4BF5C872D /* RemotePositionPill.swift in Sources */,
 				343FF33F2432BAA0F37D140D /* ScriptoriumMacApp.swift in Sources */,
@@ -596,7 +602,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Mac/$(MAC_ENTITLEMENTS).entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Mac/Info.plist;
@@ -620,7 +626,7 @@
 				CODE_SIGN_ENTITLEMENTS = "Mac/$(MAC_ENTITLEMENTS).entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Mac/Info.plist;
@@ -801,7 +807,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/Scriptorium.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Scriptorium;
@@ -823,7 +829,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/Scriptorium.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 52;
+				CURRENT_PROJECT_VERSION = 53;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Scriptorium;

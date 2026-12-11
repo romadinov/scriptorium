@@ -437,6 +437,9 @@ final class ReaderModel {
     func checkRemotePosition(localSavedAt: Date?) async {
         guard let documentID else { return }
         let others = await PositionStore.shared.others(documentID: documentID, excluding: DeviceIdentity.id)
+        // Opened here: the reading history (on every device) shows it at the top. The position keeps the time it
+        // was last moved, so other devices aren't offered this (possibly older) place as the newest.
+        publishPosition(after: .zero, movedAt: localSavedAt ?? .distantPast)
         guard let newest = others.first,
               newest.shouldOffer(over: currentPage, reflowable == nil ? 0 : pageProgress, savedAt: localSavedAt) else { return }
         remotePosition = newest
@@ -461,14 +464,19 @@ final class ReaderModel {
     }
 
     /// Shares where this device is, a few seconds after the reader stops moving (not on every page turn).
-    func publishPosition(after delay: Duration = .seconds(4)) {
+    func publishPosition(after delay: Duration = .seconds(4), movedAt: Date? = nil) {
         guard let documentID else { return }
         positionSave?.cancel()
         positionSave = Task { [weak self] in
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled else { return }
+            let total = max(1, totalPages)
+            let root = LibraryStore.rootURL.path + "/", file = book.url.standardizedFileURL.path
             let position = SyncedPosition(page: currentPage, progress: reflowable == nil ? 0 : pageProgress,
-                                          label: currentPosition.label, device: DeviceIdentity.name, deviceID: DeviceIdentity.id)
+                                          label: currentPosition.label, updated: movedAt ?? Date(),
+                                          device: DeviceIdentity.name, deviceID: DeviceIdentity.id,
+                                          title: book.title, path: file.hasPrefix(root) ? String(file.dropFirst(root.count)) : nil,
+                                          fraction: min(1, Double(readingPageNumber) / Double(total)), opened: Date())
             await PositionStore.shared.save(position, documentID: documentID)
         }
     }

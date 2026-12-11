@@ -70,6 +70,7 @@ private struct FolderView: View {
     @State private var errorMessage: String?
     @State private var inboxReport: InboxSync.Report?
     @State private var showReadLater = false
+    @State private var showHistory = false
     @State private var showNotes = false
     @State private var query = ""
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -192,6 +193,7 @@ private struct FolderView: View {
                         if LibraryStore.usesInbox {
                             Button("Sync iCloud Inbox", systemImage: "icloud.and.arrow.down") { Task { await syncInbox() } }
                         }
+                        Button("Reading History", systemImage: "clock.arrow.circlepath") { showHistory = true }
                         Button("Bookmarks", systemImage: "bookmark") { showNotes = true }
                         Button("Read Later", systemImage: "text.badge.plus") { showReadLater = true }
                         Divider()
@@ -220,6 +222,15 @@ private struct FolderView: View {
         .sheet(isPresented: $showTransfer) { TransferView() }
         .sheet(isPresented: $showReadLater) { ReadLaterView() }
         .sheet(isPresented: $showNotes) { AllNotesView() }
+        .sheet(isPresented: $showHistory) {
+            NavigationStack {
+                ReadingHistoryView { book in
+                    showHistory = false
+                    library.reveal(book)
+                }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showHistory = false } } }
+            }
+        }
         .sheet(isPresented: Binding(get: { !moving.isEmpty }, set: { if !$0 { moving = [] } })) {
             MovePicker(items: moving) { destination in
                 let items = moving
@@ -297,6 +308,7 @@ private struct FolderView: View {
                 }
                 Button("Read Later", systemImage: "text.badge.plus") { showReadLater = true }
                 Button("Bookmarks", systemImage: "bookmark") { showNotes = true }
+                Button("Reading History", systemImage: "clock.arrow.circlepath") { showHistory = true }
                 if DeveloperBuild.isDeveloper {
                     Button("Suggest an Improvement", systemImage: "lightbulb") { noteRequest.start(context: noteContext) }
                 }

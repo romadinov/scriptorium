@@ -35,6 +35,7 @@ struct ScriptoriumMacApp: App {
             }
             CommandGroup(after: .newItem) {
                 OpenRecentMenu(library: library)
+                ReadingHistoryCommand()
                 Button("Show Library in Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.root]) }
             }
             ReaderCommands()
@@ -50,6 +51,15 @@ struct ScriptoriumMacApp: App {
             }
         }
         .defaultSize(width: 1120, height: 820)
+
+        Window("Reading History", id: "history") {
+            NavigationStack {
+                MacReadingHistory()
+            }
+            .environment(library)
+            .frame(minWidth: 420, minHeight: 360)
+        }
+        .defaultSize(width: 520, height: 640)
 
         Window("Send Book", id: "send-book") {
             SendBookView()
@@ -300,5 +310,21 @@ extension ReaderModel {
             guard target >= 0, target < source.pageCount else { return }
             go(to: target, remember: false)
         }
+    }
+}
+
+/// File › Reading History… (books read on any device).
+struct ReadingHistoryCommand: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Reading History…") { openWindow(id: "history") }
+            .keyboardShortcut("y", modifiers: [.command, .shift])
+    }
+}
+
+struct MacReadingHistory: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        ReadingHistoryView { openWindow(id: "book", value: $0.url) }
     }
 }

@@ -11,14 +11,29 @@ public struct SyncedPosition: Codable, Sendable, Equatable {
     public var updated: Date
     public var device: String
     public var deviceID: String
+    /// For the reading history (absent in positions saved before it): the book's title, its library-relative
+    /// path on the device that saved it, and how far through the book (0…1).
+    public var title: String?
+    public var path: String?
+    public var fraction: Double?
+    /// When the book was last opened there (opening without moving doesn't change `updated`, which decides offers).
+    public var opened: Date?
 
-    public init(page: Int, progress: Double, label: String, updated: Date = Date(), device: String, deviceID: String) {
+    /// Last read on that device: opened or moved, whichever is later (orders the reading history).
+    public var lastRead: Date { max(updated, opened ?? updated) }
+
+    public init(page: Int, progress: Double, label: String, updated: Date = Date(), device: String, deviceID: String,
+                title: String? = nil, path: String? = nil, fraction: Double? = nil, opened: Date? = nil) {
         self.page = page
         self.progress = progress
         self.label = label
         self.updated = updated
         self.device = device
         self.deviceID = deviceID
+        self.title = title
+        self.path = path
+        self.fraction = fraction
+        self.opened = opened
     }
 
     /// Worth offering instead of `local`: newer than the local save (with a little slack for clock skew)
@@ -67,29 +82,49 @@ public actor PositionStore {
         }
     }
 
-    /// Positions saved by other devices, newest first (starts downloading any that aren't local yet).
-    public func others(documentID: String, excluding deviceID: String) -> [SyncedPosition] {
+    /// Reading history across devices: each book's latest position from any device, most recent first.
+    public func history(limit: Int = 200) -> [(documentID: String, position: SyncedPosition)] {
         resolve()
-        let folder = directory.appending(path: documentID)
+        let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var result: [(documentID: String, position: SyncedPosition)] = []
+        for folder in folders where !folder.lastPathComponent.hasPrefix(".") {
+            let documentID = folder.lastPathComponent
+            let all = positions(in: folder)
+            guard var newest = all.max(by: { $0.lastRead < $1.lastRead }) else { continue }
+            // A device on an older build saves no title or path: take them from another device's position.
+            if newest.path == nil, let described = all.first(where: { $0.path != nil }) {
+                newest.path = described.path
+                newest.title = newest.title ?? described.title
+            }
+            result.append((documentID, newest))
+        }
+        return Array(result.sorted { $0.position.lastRead > $1.position.lastRead }.prefix(limit))
+    }
+
+    /// Every device's position in one book's folder, newest first (starts downloading any that aren't local yet).
+    private func positions(in folder: URL, excluding deviceID: String? = nil) -> [SyncedPosition] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         var result: [SyncedPosition] = []
         for file in files {
-            var name = file.lastPathComponent
-            var target = file
+            let name = file.lastPathComponent
             if name.hasPrefix("."), name.hasSuffix(".icloud") {             // not downloaded yet
-                name = String(name.dropFirst().dropLast(7))
-                target = folder.appending(path: name)
-                try? FileManager.default.startDownloadingUbiquitousItem(at: target)
+                try? FileManager.default.startDownloadingUbiquitousItem(at: folder.appending(path: String(name.dropFirst().dropLast(7))))
                 continue
             }
-            guard name.hasSuffix(".json"), name != "\(deviceID).json" else { continue }
+            guard name.hasSuffix(".json"), name != "\(deviceID ?? "").json" else { continue }
             var data: Data?
             var error: NSError?
-            NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &error) { data = try? Data(contentsOf: $0) }
+            NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { data = try? Data(contentsOf: $0) }
             if let data, let position = try? decoder.decode(SyncedPosition.self, from: data) { result.append(position) }
         }
         return result.sorted { $0.updated > $1.updated }
+    }
+
+    /// Positions saved by other devices, newest first (starts downloading any that aren't local yet).
+    public func others(documentID: String, excluding deviceID: String) -> [SyncedPosition] {
+        resolve()
+        return positions(in: directory.appending(path: documentID), excluding: deviceID)
     }
 }
