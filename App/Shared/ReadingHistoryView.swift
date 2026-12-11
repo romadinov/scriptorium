@@ -7,13 +7,14 @@ struct ReadingHistoryView: View {
     @Environment(LibraryStore.self) private var library
     let onOpen: (Book) -> Void
     @State private var items: [LibraryStore.HistoryItem]?
+    @State private var fetching = true
 
     var body: some View {
         Group {
-            if let items, items.isEmpty {
+            if let items, items.isEmpty, !fetching {
                 ContentUnavailableView("No Reading History", systemImage: "clock.arrow.circlepath",
                                        description: Text("Books you read on any of your devices appear here."))
-            } else if let items {
+            } else if let items, !items.isEmpty {
                 List {
                     ForEach(sections(items), id: \.title) { section in
                         Section(section.title) {
@@ -30,10 +31,12 @@ struct ReadingHistoryView: View {
         }
         .navigationTitle("Reading History")
         .task {
-            await load()
-            // Positions from other devices may still be downloading from iCloud: look again shortly.
-            try? await Task.sleep(for: .seconds(3))
-            await load()
+            // Positions not yet downloaded from iCloud are skipped (and requested): look again as they arrive.
+            for pass in 0..<6 {
+                if pass > 0 { try? await Task.sleep(for: .seconds(3)) }
+                await load()
+            }
+            fetching = false
         }
     }
 

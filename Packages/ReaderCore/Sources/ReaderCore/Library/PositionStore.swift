@@ -114,6 +114,13 @@ public actor PositionStore {
                 continue
             }
             guard name.hasSuffix(".json"), name != "\(deviceID ?? "").json" else { continue }
+            // Not downloaded yet (iCloud keeps the name for dataless files): a coordinated read would wait for the
+            // download. Ask for it and take it next time instead.
+            let values = try? file.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+            if values?.isUbiquitousItem == true, let status = values?.ubiquitousItemDownloadingStatus, status != .current {
+                try? FileManager.default.startDownloadingUbiquitousItem(at: file)
+                continue
+            }
             var data: Data?
             var error: NSError?
             NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { data = try? Data(contentsOf: $0) }
