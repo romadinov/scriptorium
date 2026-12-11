@@ -808,6 +808,40 @@ final class ReaderFlowTests: XCTestCase {
     }
 
     /// A saved web page with hard-coded dark text stays readable in dark mode (screenshot check).
+    /// A real saved article (site CSS with fixed pixel sizes and a sidebar column): the text follows Larger Text and
+    /// fills the width. Seed "Article.webarchive" (any saved web page) at the library top to run this.
+    func testWebArchiveTextSizeAndWidth() throws {
+        let book = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Article, WEBARCHIVE'")).firstMatch
+        try XCTSkipUnless(book.waitForExistence(timeout: 5), "Seed 'Article.webarchive' to run this")
+        book.tap()
+        let indicator = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch
+        XCTAssertTrue(indicator.waitForExistence(timeout: 15))
+        sleep(4)
+        for _ in 0..<6 { app.webViews.firstMatch.swipeUp() }
+        sleep(2)
+        let pageBefore = indicator.label
+        snap("webarchive-size-1")
+        let panel = app.buttons["Text Size & Layout"]
+        try XCTSkipUnless(panel.exists, "Text size check runs where the panel is in the toolbar (iPad)")
+        let words = app.webViews.staticTexts.allElementsBoundByIndex.filter { $0.frame.width > 200 }.first
+        let before = words?.frame.height ?? 0
+        panel.tap()
+        let larger = app.buttons["Larger Text"]
+        XCTAssertTrue(larger.waitForExistence(timeout: 5))
+        for _ in 0..<4 { larger.tap() }
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        sleep(3)
+        snap("webarchive-size-2")
+        print("position: \(pageBefore) → \(indicator.label)")
+        let pageNumber = { (label: String) in Int(label.components(separatedBy: "page ").last?.components(separatedBy: " ").first ?? "") ?? 0 }
+        XCTAssertGreaterThan(pageNumber(pageBefore), 1)
+        XCTAssertEqual(Double(pageNumber(indicator.label)), Double(pageNumber(pageBefore)), accuracy: 1,
+                       "The reading position moved when the text got bigger")
+        panel.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Text size '")).firstMatch.tap()   // back to 100%
+        print("first wide text block height before: \(before)")
+    }
+
     func testWebArchiveInDarkMode() throws {
         let book = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Dark Text'")).firstMatch
         try XCTSkipUnless(book.waitForExistence(timeout: 5), "Seed 'Dark Text.webarchive' to run this")

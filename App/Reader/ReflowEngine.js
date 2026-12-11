@@ -46,11 +46,18 @@
 
   function recordAnchor() {
     const p = readingPoint();
-    // Probe a few points: the top-left may be blank (margin, image gap).
-    for (const dy of [0, 40, 120, 240]) {
-      const a = caretAt(p.x, p.y + dy);
-      if (a) { anchor = a; return; }
+    // Probe a few points: the top-left may be blank (margin, image gap). Text is the best anchor; an element only
+    // if it's small (a picture), not a page-wide wrapper whose top is far above (saved web pages are full of them).
+    let fallback = null;
+    for (const dy of [0, 40, 120, 240, 400]) {
+      for (const x of [p.x, window.innerWidth * 0.25, window.innerWidth * 0.75]) {
+        const a = caretAt(x, p.y + dy);
+        if (!a) continue;
+        if (a.node.nodeType === 3) { anchor = a; return; }
+        if (!fallback && a.node.getBoundingClientRect().height < window.innerHeight) fallback = a;
+      }
     }
+    if (fallback) anchor = fallback;
   }
 
   function rectOf(node, offset) {
@@ -249,11 +256,52 @@
       book().prepend(sec);
       loaded.unshift(index);
     }
+    if (document.documentElement.classList.contains('webarchive')) tidyWebPage(sec);
     highlights[index] = chapterHighlights || [];
     applyHighlights(index);
     prune();
     if (where !== 'replace') settle();
   };
+
+  // Saved web pages, read like an article: the column holding the text gets the full width (sites leave room
+  // for a sidebar with padding, fixed widths and flex/grid columns), and bars pinned to the screen scroll away.
+  function tidyWebPage(sec) {
+    const important = (el, props) => { for (const [k, v] of Object.entries(props)) el.style.setProperty(k, v, 'important'); };
+    // Sites size text in pixels: note each element's own size (and pixel line height) so the text size can scale it.
+    const sized = [];
+    for (const el of sec.querySelectorAll('*')) {
+      const cs = getComputedStyle(el);
+      if (cs.position === 'fixed' || cs.position === 'sticky') important(el, { position: 'static' });
+      sized.push([el, parseFloat(cs.fontSize), cs.lineHeight.endsWith('px') ? parseFloat(cs.lineHeight) : 0]);
+    }
+    webSizes.set(sec, sized);
+    scaleWebPage(sec);
+    // The article: the element whose own paragraphs hold the most text.
+    const score = new Map();
+    for (const para of sec.querySelectorAll('p, li, pre, blockquote')) {
+      const parent = para.parentElement;
+      if (parent) score.set(parent, (score.get(parent) || 0) + para.textContent.length);
+    }
+    let best = null, bestScore = 0;
+    for (const [el, n] of score) if (n > bestScore) { best = el; bestScore = n; }
+    for (let el = best; el && el !== sec; el = el.parentElement) {
+      important(el, { 'padding-left': '0', 'padding-right': '0', 'margin-left': '0', 'margin-right': '0',
+                      'min-width': '0', 'max-width': 'none', float: 'none' });
+      const display = getComputedStyle(el).display;
+      if (/flex|grid/.test(display)) important(el, { display: 'block' });
+    }
+  }
+
+  const webSizes = new WeakMap();
+  function scaleWebPage(sec) {
+    const sized = webSizes.get(sec);
+    if (!sized) return;
+    const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1;
+    for (const [el, size, line] of sized) {
+      if (size) el.style.setProperty('font-size', `${size * scale}px`, 'important');
+      if (line) el.style.setProperty('line-height', `${line * scale}px`, 'important');
+    }
+  }
 
   function flushInserts() {
     const queue = pendingInserts;
@@ -337,6 +385,7 @@
     if (opts.scale != null) {
       recordAnchor();
       document.documentElement.style.setProperty('--scale', String(opts.scale));
+      for (const sec of document.querySelectorAll('.rchap')) scaleWebPage(sec);
       settle();
     }
     applyColumns();
