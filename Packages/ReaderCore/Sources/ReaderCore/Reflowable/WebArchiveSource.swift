@@ -87,6 +87,25 @@ public final class WebArchiveSource: ReflowableSource, @unchecked Sendable {
         try JSONEncoder().encode(info).write(to: manifest)
     }
 
+    /// The library thumbnail: the archive's largest picture, read straight from the archive (or from the converted
+    /// copy if the page was opened before). Nothing is written, so a folder of hundreds of archives doesn't turn
+    /// into hundreds of conversions on disk just to be listed.
+    public static func thumbnail(of url: URL, maxPixelSize: Int) -> CGImage? {
+        let root = BookCache.directory(for: url, kind: "Books")
+        if let data = try? Data(contentsOf: root.appending(path: "archive.json")),
+           let info = try? JSONDecoder().decode([String: String].self, from: data),
+           info["converter"] == converterVersion {
+            return info["cover"].flatMap { ImageLoader.load(root.appending(path: $0), maxPixelSize: maxPixelSize) }
+        }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              let archive = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        let images = (archive["WebSubresources"] as? [[String: Any]] ?? []).compactMap(resource)
+            .filter { ["image/jpeg", "image/png", "image/webp"].contains($0.mimeType) && $0.data.count > 4_000 }
+        guard let largest = images.max(by: { $0.data.count < $1.data.count }) else { return nil }
+        return ImageLoader.load(largest.data, maxPixelSize: maxPixelSize)
+    }
+
     // MARK: PageSource
 
     public var pageCount: Int { 1 }

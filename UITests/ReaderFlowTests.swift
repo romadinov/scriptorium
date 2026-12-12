@@ -840,6 +840,34 @@ final class ReaderFlowTests: XCTestCase {
         snap("history-2-opened")
     }
 
+    /// A book opened from the library search comes back to its own folder, marked; deleting a book there needs no
+    /// confirmation.
+    func testBackFromBookLandsInItsFolderAndDeleteIsImmediate() throws {
+        let search = app.searchFields.firstMatch
+        if !search.waitForExistence(timeout: 5) { app.buttons["Search"].firstMatch.tap() }
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "No library search")
+        search.tap()
+        search.typeText("Thermodynamics")
+        let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thermodynamics, PDF'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5), "Search didn't find the book")
+        result.tap()
+        XCTAssertTrue(app.buttons["Assistant"].waitForExistence(timeout: 15))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Physics"].waitForExistence(timeout: 5), "Didn't come back to the book's folder")
+        snap("back-1-folder")
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thermodynamics, PDF'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.swipeLeft()
+        let delete = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "No Delete swipe action")
+        delete.tap()
+        XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 1), "Asked to confirm")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thermodynamics, PDF'")).firstMatch
+            .waitForExistence(timeout: 2), "Book still listed")
+        snap("back-2-deleted")
+    }
+
     /// A real saved article (site CSS with fixed pixel sizes and a sidebar column): the text follows Larger Text and
     /// fills the width. Seed "Article.webarchive" (any saved web page) at the library top to run this.
     func testWebArchiveTextSizeAndWidth() throws {

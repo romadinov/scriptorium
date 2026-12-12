@@ -44,6 +44,8 @@ final class LibraryStore {
     var path: [LibraryRoute] = [] {
         // Remember the open book, so the app reopens it next launch; going back to the library forgets it.
         didSet {
+            // Back from a book: its folder (underneath) scrolls to it and marks it.
+            if case .book(let closed)? = oldValue.last, path.count < oldValue.count { lastClosedBook = closed.url }
             if case .book(let book)? = path.last {
                 UserDefaults.standard.set(relativePath(book.url), forKey: "lastOpenBook")
             } else {
@@ -51,6 +53,8 @@ final class LibraryStore {
             }
         }
     }
+    /// The book read last, marked (and scrolled to) in its folder when you come back from it.
+    var lastClosedBook: URL?
     /// Bumped whenever files change, so folder views reload.
     private(set) var revision = 0
 
@@ -266,7 +270,14 @@ final class LibraryStore {
 
     func delete(_ url: URL) {
         if isDirectory(url) { inbox?.mirrorDelete(relativePath(url)) }
+        #if os(macOS)
+        // The Mac keeps what's deleted in the Trash (Put Back works).
+        if (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) == nil {
+            try? FileManager.default.removeItem(at: url)
+        }
+        #else
         try? FileManager.default.removeItem(at: url)
+        #endif
         let prefix = relativePath(url)
         for key in UserDefaults.standard.dictionaryRepresentation().keys
         where ["page:", "progress:", "positionDate:"].contains(where: { key.hasPrefix($0 + prefix) }) {
@@ -275,7 +286,8 @@ final class LibraryStore {
         reload()
     }
 
-    func open(_ book: Book) { path.append(.book(book)) }
+    /// Opens a book with its folders underneath, so going back lands in its folder.
+    func open(_ book: Book) { reveal(book) }
 
     /// Highlight to scroll to once the book opened by a deep link has loaded.
     var pendingHighlight: UUID?
@@ -299,7 +311,7 @@ final class LibraryStore {
     func open(_ book: Book, page: Int, progress: Double) {
         setLastPage(page, for: book)
         setLastProgress(progress, for: book)
-        path = [.book(book)]
+        reveal(book)
     }
 
     // MARK: Search and lookup

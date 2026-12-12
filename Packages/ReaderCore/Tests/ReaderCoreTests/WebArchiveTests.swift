@@ -86,3 +86,13 @@ private func makeArchive(html: String, encoding: String = "UTF-8", htmlData: Dat
     #expect(!page.contains("image/webp"))                                         // unarchived <source> dropped
     #expect(page.contains(#"src="https://nowhere.test/x.png""#))                  // nothing archived: untouched
 }
+
+@Test func webArchiveThumbnailWritesNothing() throws {
+    let url = try makeArchive(html: "<html><body><p>Hi</p></body></html>")
+    let cache = BookCache.directory(for: url, kind: "Books")
+    try? FileManager.default.removeItem(at: cache)
+    #expect(WebArchiveSource.thumbnail(of: url, maxPixelSize: 100) != nil)    // the largest photo
+    #expect(!FileManager.default.fileExists(atPath: cache.appending(path: "archive.json").path))
+    _ = try WebArchiveSource(url: url)                                        // once opened: from the converted copy
+    #expect(WebArchiveSource.thumbnail(of: url, maxPixelSize: 100) != nil)
+}

@@ -236,12 +236,12 @@ struct MacLibraryView: View {
                     }
                 }
                 Divider()
-                Button("Move to Trash…", role: .destructive) { deleting = Array(urls) }
+                Button("Move to Trash", role: .destructive) { trash(Array(urls)) }
             }
         } primaryAction: { urls in
             urls.forEach { open(Book(url: $0)) }
         }
-        .onDeleteCommand { if !selection.isEmpty { deleting = Array(selection) } }
+        .onDeleteCommand { if !selection.isEmpty { trash(Array(selection)) } }
         .overlay {
             if rows.isEmpty {
                 if !query.isEmpty {
@@ -257,6 +257,16 @@ struct MacLibraryView: View {
     // MARK: Actions
 
     static let bookTypes: [UTType] = [.pdf, .epub, .webArchive, .data]
+
+    /// Books go straight to the Trash (Put Back restores them); a folder, with everything inside, asks first.
+    private func trash(_ urls: [URL]) {
+        if urls.contains(where: library.isDirectory) {
+            deleting = urls
+        } else {
+            for url in urls { library.delete(url) }
+            selection = []
+        }
+    }
 
     private var deleteTitle: String {
         deleting.count == 1 ? "Move “\(deleting[0].deletingPathExtension().lastPathComponent)” to the Trash?" : "Move \(deleting.count) items to the Trash?"
@@ -337,6 +347,7 @@ actor MacThumbnailCache {
     func image(for url: URL) async -> NSImage? {
         if let cached = cache[url] { return cached }
         let cg: CGImage? = await Task.detached(priority: .utility) {
+            if url.pathExtension.lowercased() == "webarchive" { return WebArchiveSource.thumbnail(of: url, maxPixelSize: 120) }
             guard let source = try? DocumentOpener.open(url), source.pageCount > 0 else { return nil }
             return try? source.renderPage(at: 0, maxPixelSize: 120)
         }.value

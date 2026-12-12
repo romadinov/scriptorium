@@ -538,9 +538,7 @@ extension ReflowableView {
             min-width: 0 !important; }
         /* Sites size text in pixels: the engine scales each element's own size; the root stays at the usual 16px. */
         html.webarchive { font-size: 16px !important; }
-        /* Site menus and sidebars aren't part of the article. */
-        html.webarchive .rchap :is(nav, aside, [role="navigation"], [role="complementary"], [class*="sidebar"], [class*="navbar"]) {
-            display: none !important; }
+        /* Site menus and sidebars are hidden by the engine (tidyWebPage), never the article's own containers. */
         html.scroll #book { padding-bottom: 40vh; }
         /* Printing (Mac): dark text on white paper, one flowing column, no screen-sized pages. */
         @media print {

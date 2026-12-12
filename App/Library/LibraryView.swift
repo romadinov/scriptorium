@@ -93,6 +93,7 @@ private struct FolderView: View {
 
     /// List layout: a real List so rows get swipe actions (Delete, Move) and multi-select.
     private var fileList: some View {
+        ScrollViewReader { proxy in
         List(selection: $selection) {
             ForEach(folders) { sub in
                 NavigationLink(value: LibraryRoute.folder(sub)) { FolderRow(folder: sub, chevron: false) }
@@ -105,21 +106,36 @@ private struct FolderView: View {
                 NavigationLink(value: LibraryRoute.book(book)) { BookRow(book: book, chevron: false) }
                     .tag(book.url)
                     .listRowInsets(EdgeInsets())
+                    .listRowBackground(isLastRead(book) ? Color.accentColor.opacity(0.16) : nil)
                     .contextMenu { itemMenu(book.url, name: book.title) }
                     .swipeActions(edge: .trailing) { swipeButtons(book.url) }
             }
         }
         .listStyle(.plain)
         .environment(\.editMode, $editMode)
+        .onAppear { scrollToLastRead(proxy) }
+        .onChange(of: books) { scrollToLastRead(proxy) }
+        }
+    }
+
+    private func isLastRead(_ book: Book) -> Bool {
+        book.url.standardizedFileURL == library.lastClosedBook?.standardizedFileURL
+    }
+
+    /// Back from a book in this folder: bring its row into view (the folder may still be loading).
+    private func scrollToLastRead(_ proxy: ScrollViewProxy) {
+        guard let book = books.first(where: isLastRead) else { return }
+        proxy.scrollTo(book.id, anchor: .center)
     }
 
     @ViewBuilder
     private func swipeButtons(_ url: URL) -> some View {
-        Button("Delete", systemImage: "trash", role: .destructive) { deleting = [url] }
+        Button("Delete", systemImage: "trash", role: .destructive) { requestDelete([url]) }
         Button("Move", systemImage: "folder") { moving = [url] }.tint(.indigo)
     }
 
     private var scrollContent: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             if !query.isEmpty {
                 SearchResults(results: library.search(query))
@@ -144,6 +160,7 @@ private struct FolderView: View {
                     ForEach(books) { book in
                         NavigationLink(value: LibraryRoute.book(book)) { BookRow(book: book) }
                             .buttonStyle(.plain)
+                            .background(isLastRead(book) ? Color.accentColor.opacity(0.16) : .clear)
                             .contextMenu { itemMenu(book.url, name: book.title) }
                         Divider().padding(.leading, 84)
                     }
@@ -159,11 +176,17 @@ private struct FolderView: View {
                     ForEach(books) { book in
                         NavigationLink(value: LibraryRoute.book(book)) { BookCell(book: book) }
                             .buttonStyle(.plain)
+                            .padding(6)
+                            .background(isLastRead(book) ? Color.accentColor.opacity(0.16) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 12))
                             .contextMenu { itemMenu(book.url, name: book.title) }
                     }
                 }
                 .padding(24)
             }
+        }
+        .onAppear { scrollToLastRead(proxy) }
+        .onChange(of: books) { scrollToLastRead(proxy) }
         }
     }
 
@@ -280,7 +303,7 @@ private struct FolderView: View {
                     Spacer()
                     Text(selection.isEmpty ? "Select items" : "\(selection.count) selected").font(.subheadline)
                     Spacer()
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleting = Array(selection) }
+                    Button("Delete", systemImage: "trash", role: .destructive) { requestDelete(Array(selection)) }
                         .disabled(selection.isEmpty)
                 }
             }
@@ -335,11 +358,21 @@ private struct FolderView: View {
         Button("Rename", systemImage: "pencil") { naming = .rename(url, name) }
         Button("Move to…", systemImage: "folder") { moving = [url] }
         Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) { deleting = [url] }
+        Button("Delete", systemImage: "trash", role: .destructive) { requestDelete([url]) }
     }
 
     private var noteContext: String {
         isRoot ? "Library" : "Library › \(library.relativePath(folder.url))"
+    }
+
+    /// Books go at once (their highlights and bookmarks stay in iCloud); a folder, with everything inside, asks first.
+    private func requestDelete(_ urls: [URL]) {
+        if urls.contains(where: library.isDirectory) {
+            deleting = urls
+        } else {
+            withAnimation { for url in urls { library.delete(url) } }
+            editMode = .inactive
+        }
     }
 
     private var deleteTitle: String {
@@ -393,7 +426,7 @@ private struct SearchResults: View {
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(results) { book in
-                    NavigationLink(value: LibraryRoute.book(book)) {
+                    Button { library.reveal(book) } label: {
                         VStack(alignment: .leading, spacing: 0) {
                             BookRow(book: book)
                             let folder = (library.relativePath(book.url) as NSString).deletingLastPathComponent
@@ -855,6 +888,9 @@ actor Thumbnails {
     func image(for url: URL) async -> UIImage? {
         if let cached = cache[url] { return cached }
         let image: UIImage? = await Task.detached(priority: .utility) {
+            if url.pathExtension.lowercased() == "webarchive" {
+                return WebArchiveSource.thumbnail(of: url, maxPixelSize: 480).map { UIImage(cgImage: $0) }
+            }
             guard let source = try? DocumentOpener.open(url), source.pageCount > 0,
                   let cg = try? source.renderPage(at: 0, maxPixelSize: 480) else { return nil }
             return UIImage(cgImage: cg)

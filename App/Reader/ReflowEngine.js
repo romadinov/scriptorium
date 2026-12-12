@@ -290,6 +290,13 @@
       const display = getComputedStyle(el).display;
       if (/flex|grid/.test(display)) important(el, { display: 'block' });
     }
+    // Site menus and sidebars aren't part of the article; but a wrapper named after them ("main_has-sidebar")
+    // may hold it, and the article may have boxed asides of its own: those stay.
+    const chrome = 'nav, aside, [role="navigation"], [role="complementary"], [class*="sidebar"], [class*="navbar"]';
+    for (const el of sec.querySelectorAll(chrome)) {
+      if (best && (el.contains(best) || best.contains(el))) continue;
+      important(el, { display: 'none' });
+    }
   }
 
   const webSizes = new WeakMap();
