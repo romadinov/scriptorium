@@ -237,7 +237,8 @@ private struct FolderView: View {
                 regularToolbar
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .djvu, .epub, .fb2, .zip, .webArchive, .chm],
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.pdf, .djvu, .epub, .fb2, .zip, .webArchive, .chm,
+                                                                    .azw3, .mobi, .rtf, .doc, .docx],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { library.importFiles(urls, into: folder) }
         }

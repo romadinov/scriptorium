@@ -95,6 +95,19 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.amazon.azw3</string>
+				<string>com.amazon.mobi</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Rich Text Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.rtf</string>
 			</array>
 		</dict>
 		<dict>
@@ -283,6 +296,27 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/vnd.amazon.mobi8-ebook</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Kindle Book (MOBI)</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.amazon.mobi</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>mobi</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-mobipocket-ebook</string>
 				</array>
 			</dict>
 		</dict>

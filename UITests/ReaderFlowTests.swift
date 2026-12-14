@@ -1228,20 +1228,41 @@ final class ReaderFlowTests: XCTestCase {
         snap("azw3-2-chapter")
     }
 
+    /// Old-style Kindle (MOBI 6) and RTF books open as reflowable books: contents, chapter text, pictures.
+    func testMobiAndRTF() throws {
+        openFolder("Fiction")
+        open(bookMatching: "Pride and Prejudice (Mobipocket), MOBI")
+        XCTAssertTrue(app.buttons["Contents"].waitForExistence(timeout: 30), "MOBI did not open")
+        app.buttons["Contents"].tap()
+        let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS 'CHAPTER IV'")).firstMatch
+        XCTAssertTrue(chapter.waitForExistence(timeout: 5), "No MOBI contents")
+        snap("mobi-1-contents")
+        chapter.tap()
+        let text = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Jane'")).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "MOBI chapter text not shown")
+        sleep(1)
+        snap("mobi-2-chapter")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+
+        open(bookMatching: "Pride and Prejudice (Rich Text), RTF")
+        XCTAssertTrue(app.buttons["Contents"].waitForExistence(timeout: 60), "RTF did not open")
+        let words = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Pride'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 20), "RTF text not shown")
+        for _ in 0..<3 { app.webViews.firstMatch.swipeUp() }
+        sleep(2)
+        snap("rtf-1-text")
+    }
+
     func testFileOperationsSwipeMoveSelectDelete() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone)
         openFolder("Physics")
-        // Swipe → Delete asks first; Cancel keeps the book.
+        // Swipe → Delete: a book goes at once, no confirmation.
         let linked = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Linked'")).firstMatch
         XCTAssertTrue(linked.waitForExistence(timeout: 10))
         linked.swipeLeft()
         app.buttons["Delete"].firstMatch.tap()
-        let confirm = app.buttons["Delete"].firstMatch
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Delete “Linked”'")).firstMatch
-            .waitForExistence(timeout: 5), "No delete confirmation")
-        snap("files-1-confirm")
-        confirm.tap()
         XCTAssertTrue(linked.waitForNonExistence(timeout: 5), "Book not deleted")
+        snap("files-1-deleted")
 
         // Swipe → Move → new folder "Archive" inside Library.
         let pdf = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Thermodynamics, PDF'")).firstMatch
@@ -1261,18 +1282,18 @@ final class ReaderFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Thermodynamics'")).firstMatch.waitForExistence(timeout: 5))
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        // Select two books in Fiction and delete them together.
+        // Select two books in Fiction and delete them together (no confirmation for books).
         openFolder("Fiction")
         app.buttons["Select"].tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Pride'")).firstMatch.tap()
-        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Тепло'")).firstMatch.tap()
+        let pride = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pride and Prejudice, EPUB'")).firstMatch
+        let warmth = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Тепло'")).firstMatch
+        pride.tap()
+        warmth.tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 3))
         snap("files-3-selected")
         app.toolbars.buttons["Delete"].tap()
-        XCTAssertTrue(app.staticTexts["Delete 2 items?"].waitForExistence(timeout: 5))
-        app.buttons["Delete 2 Items"].tap()
-        XCTAssertTrue(app.staticTexts["Empty folder"].waitForExistence(timeout: 5), "Selected books not deleted")
-        snap("files-4-empty")
+        XCTAssertTrue(pride.waitForNonExistence(timeout: 5) && warmth.waitForNonExistence(timeout: 5), "Selected books not deleted")
+        snap("files-4-deleted")
     }
 
     func testAssistantRefusesUnsupportedLanguageAndShowsContext() throws {

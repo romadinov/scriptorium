@@ -35,6 +35,10 @@ extension UTType {
     static let djvu = UTType(importedAs: "org.djvu.djvu")
     static let fb2 = UTType(importedAs: "org.gribuser.fb2")
     static let chm = UTType(filenameExtension: "chm") ?? UTType(importedAs: "com.microsoft.chm")
+    static let azw3 = UTType(importedAs: "com.amazon.azw3")
+    static let mobi = UTType(importedAs: "com.amazon.mobi")
+    static let doc = UTType("com.microsoft.word.doc") ?? .data
+    static let docx = UTType("org.openxmlformats.wordprocessingml.document") ?? .data
 }
 
 /// Books live in Documents/Books, organised in folders (also visible in the Files app).

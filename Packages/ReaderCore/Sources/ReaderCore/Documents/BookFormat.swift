@@ -2,7 +2,7 @@ import Foundation
 
 /// Recognises a book by its first bytes, for files that arrive without an extension.
 public enum BookFormat {
-    /// "pdf", "djvu", "epub", "azw3" or "fb2", or nil if the contents aren't a book Scriptorium reads.
+    /// "pdf", "djvu", "epub", "azw3" (also MOBI), "fb2" or "rtf", or nil if the contents aren't a book Scriptorium reads.
     public static func sniffExtension(_ url: URL) -> String? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
@@ -17,6 +17,7 @@ public enum BookFormat {
         // EPUB: a zip whose first entry is "mimetype" holding "application/epub+zip".
         if starts("PK\u{3}\u{4}"), starts("mimetype", at: 30), starts("application/epub+zip", at: 38) { return "epub" }
         if starts("BOOKMOBI", at: 60) { return "azw3" }
+        if starts("{\\rtf") { return "rtf" }
         if let text = String(data: head, encoding: .utf8) ?? String(data: head, encoding: .isoLatin1),
            text.hasPrefix("<?xml") || text.hasPrefix("\u{FEFF}<?xml"), text.contains("<FictionBook") { return "fb2" }
         return nil

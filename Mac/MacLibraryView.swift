@@ -248,7 +248,7 @@ struct MacLibraryView: View {
                     ContentUnavailableView.search(text: query)
                 } else {
                     ContentUnavailableView("No Books", systemImage: "books.vertical",
-                                           description: Text("Drop PDF, DjVu, EPUB, FB2, AZW3, Word, CHM or web archive files here, or use Import."))
+                                           description: Text("Drop PDF, DjVu, EPUB, FB2, Kindle (AZW3, MOBI), Word, RTF, CHM or web archive files here, or use Import."))
                 }
             }
         }

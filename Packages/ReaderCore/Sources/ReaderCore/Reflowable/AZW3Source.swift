@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Kindle Format 8 (`.azw3`, DRM-free). The PalmDB container holds compressed markup that is rebuilt from
+/// Kindle books (`.azw3`, and `.mobi`: old MOBI 6 or joint MOBI 6 + KF8 files, DRM-free). The PalmDB container holds compressed markup that is rebuilt from
 /// skeletons and fragments into one HTML file per part, CSS flows, and image records; the NCX index gives
 /// the contents. Converted once into Caches like FB2/DOCX. Follows the layout documented on the MobileRead
 /// wiki and implemented by calibre's KF8 reader.
@@ -22,15 +22,15 @@ public final class AZW3Source: ReflowableSource, @unchecked Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .drm: "This Kindle book is DRM-protected. Only DRM-free AZW3 files can be opened."
-            case .notKF8: "This is an older MOBI-format Kindle file, which isn't supported yet."
+            case .drm: "This Kindle book is DRM-protected. Only DRM-free AZW3 and MOBI files can be opened."
+            case .notKF8: "This Kindle file has no readable text."
             case .unsupportedCompression: "This Kindle file uses a compression Scriptorium can't read yet."
             case .damaged(let what): "The Kindle file is damaged (\(what))."
             }
         }
     }
 
-    public static func canOpen(_ url: URL) -> Bool { url.pathExtension.lowercased() == "azw3" }
+    public static func canOpen(_ url: URL) -> Bool { ["azw3", "mobi"].contains(url.pathExtension.lowercased()) }
 
     public init(url: URL) throws {
         self.url = url
@@ -128,7 +128,7 @@ struct KF8Converter {
 
     struct Header {
         var compression = 0, textRecords = 0, encryption = 0, codepage = 1252
-        var extraFlags = 0, mobiVersion = 0, firstImage = nullIndex
+        var extraFlags = 0, mobiVersion = 0, firstImage = nullIndex, huffRecord = 0, huffCount = 0
         var fdst = nullIndex, fdstCount = 0, skel = nullIndex, frag = nullIndex, ncx = nullIndex
         var fullName = ""
         var exth: [Int: [Data]] = [:]
@@ -151,6 +151,7 @@ struct KF8Converter {
             }
             mobiVersion = Int(b.be32(0x68))
             firstImage = Int(b.be32(0x6C))
+            if b.count >= 0x78 { huffRecord = Int(b.be32(0x70)); huffCount = Int(b.be32(0x74)) }
             if b.count >= 0xF8 { ncx = Int(b.be32(0xF4)) }
             if mobiVersion == 8, b.count >= 0xF8 + 16 {
                 frag = Int(b.be32(0xF8))
@@ -209,7 +210,7 @@ struct KF8Converter {
             let first8 = header.firstImage == nullIndex ? header.textRecords + k8 + 1 : header.firstImage + k8
             resourceRanges = [(first6, k8 - 1), (first8, records.count)]
         } else {
-            throw AZW3Source.Failure.notKF8
+            return try convertMOBI6(header: header, into: directory)   // old-style MOBI
         }
         func kf8(_ index: Int) -> Data? {
             let i = kf8Base + index
@@ -429,15 +430,27 @@ struct KF8Converter {
 
     // MARK: Text records
 
-    private func text(header: Header, firstRecord: Int) throws -> Data {
-        guard header.compression == 1 || header.compression == 2 else { throw AZW3Source.Failure.unsupportedCompression }
+    func text(header: Header, firstRecord: Int) throws -> Data {
+        guard [1, 2, 17480].contains(header.compression) else { throw AZW3Source.Failure.unsupportedCompression }
+        var huff: HuffCDIC?
+        if header.compression == 17480 {
+            let base = firstRecord - 1   // the header record of this section
+            let range = (base + header.huffRecord)..<(base + header.huffRecord + header.huffCount)
+            guard header.huffCount >= 2, range.upperBound <= records.count,
+                  let reader = HuffCDIC(records[range].map { [UInt8]($0) }) else { throw AZW3Source.Failure.damaged("huffman tables") }
+            huff = reader
+        }
         var out = Data()
         let last = min(firstRecord + header.textRecords, records.count)
         guard firstRecord < last else { return out }
         for i in firstRecord..<last {
             var bytes = [UInt8](records[i])
             bytes.removeLast(min(bytes.count, Self.trailingSize(bytes, flags: header.extraFlags)))
-            out.append(contentsOf: header.compression == 2 ? Self.palmDOC(bytes) : bytes)
+            if let huff {
+                out.append(contentsOf: try huff.unpack(bytes))
+            } else {
+                out.append(contentsOf: header.compression == 2 ? Self.palmDOC(bytes) : bytes)
+            }
         }
         return out
     }
@@ -497,7 +510,7 @@ struct KF8Converter {
 
     struct IndexEntry { var name: String, tags: [Int: [Int]] }
 
-    private func readIndex(_ index: Int, kf8: (Int) -> Data?, header: Header) throws -> (table: [IndexEntry], cncx: [Int: String]) {
+    func readIndex(_ index: Int, kf8: (Int) -> Data?, header: Header) throws -> (table: [IndexEntry], cncx: [Int: String]) {
         guard index != nullIndex, let first = kf8(index) else { return ([], [:]) }
         let b = [UInt8](first)
         guard b.count > 184, b[0..<4].elementsEqual("INDX".utf8) else { throw AZW3Source.Failure.damaged("index") }

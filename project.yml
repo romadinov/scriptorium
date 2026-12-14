@@ -32,7 +32,7 @@ targets:
         MARKETING_VERSION: "1.0"
         # Raise for every install (scripts/bump-build.sh): iCloud only re-reads NSUbiquitousContainers
         # (the "Scriptorium" folder in iCloud Drive) when the build number changes.
-        CURRENT_PROJECT_VERSION: "55"
+        CURRENT_PROJECT_VERSION: "56"
         CODE_SIGN_ENTITLEMENTS: App/Scriptorium.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
@@ -90,7 +90,11 @@ targets:
           - CFBundleTypeName: Kindle Book
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
-            LSItemContentTypes: [com.amazon.azw3]
+            LSItemContentTypes: [com.amazon.azw3, com.amazon.mobi]
+          - CFBundleTypeName: Rich Text Document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.rtf]
           - CFBundleTypeName: Word Document
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -139,6 +143,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [azw3]
               public.mime-type: [application/vnd.amazon.mobi8-ebook]
+          - UTTypeIdentifier: com.amazon.mobi
+            UTTypeDescription: Kindle Book (MOBI)
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [mobi]
+              public.mime-type: [application/x-mobipocket-ebook]
 
 
   ScriptoriumMac:
@@ -170,7 +180,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
         MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "55"
+        CURRENT_PROJECT_VERSION: "56"
         # scripts/test-mac.sh sets MAC_ENTITLEMENTS=ScriptoriumMac-Local (ad hoc signing, no iCloud).
         MAC_ENTITLEMENTS: ScriptoriumMac
         CODE_SIGN_ENTITLEMENTS: Mac/$(MAC_ENTITLEMENTS).entitlements
@@ -196,7 +206,7 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.adobe.pdf, org.djvu.djvu, org.idpf.epub-container, com.apple.webarchive,
-                                 com.microsoft.chm, org.gribuser.fb2, com.amazon.azw3,
+                                 com.microsoft.chm, org.gribuser.fb2, com.amazon.azw3, com.amazon.mobi, public.rtf,
                                  org.openxmlformats.wordprocessingml.document, com.microsoft.word.doc]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: org.djvu.djvu
@@ -220,6 +230,11 @@ targets:
             UTTypeConformsTo: [public.data]
             UTTypeTagSpecification:
               public.filename-extension: [azw3]
+          - UTTypeIdentifier: com.amazon.mobi
+            UTTypeDescription: Kindle Book (MOBI)
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [mobi]
   ScriptoriumMacUITests:
     type: bundle.ui-testing
     platform: macOS

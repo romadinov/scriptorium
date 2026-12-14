@@ -21,6 +21,8 @@ if [ -f "$SRC/Heat and Order.doc" ]; then
   [ -f "$SRC/Heat and Order (Word).docx" ] && cp "$SRC/Heat and Order (Word).docx" "$LIB/Word/"
   [ -f "$SRC/Hyphens.doc" ] && cp "$SRC/Hyphens.doc" "$LIB/Word/"
 fi
+[ -f "$SRC/Pride.mobi" ] && cp "$SRC/Pride.mobi" "$LIB/Fiction/Pride and Prejudice (Mobipocket).mobi"
+[ -f "$SRC/Pride.rtf" ] && cp "$SRC/Pride.rtf" "$LIB/Fiction/Pride and Prejudice (Rich Text).rtf"
 [ -f "$SRC/azw/Pride.azw3" ] && cp "$SRC/azw/Pride.azw3" "$LIB/Fiction/Pride and Prejudice (Kindle).azw3"
 # A reading position "from another device" (page 3 of the Thermodynamics PDF, saved in the future so it
 # counts as newer). Positions/<fingerprint>/<device>.json; fingerprint as DocumentFingerprint.id.
